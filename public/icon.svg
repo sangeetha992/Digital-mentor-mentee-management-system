@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#4f46e5" />
+      <stop offset="50%" stop-color="#4338ca" />
+      <stop offset="100%" stop-color="#1e1b4b" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24" />
+      <stop offset="100%" stop-color="#d97706" />
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#000000" flood-opacity="0.3" />
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="512" height="512" rx="100" fill="url(#bg)" />
+
+  <!-- Inner border ring -->
+  <rect x="24" y="24" width="464" height="464" rx="80" fill="none" stroke="#6366f1" stroke-width="4" stroke-opacity="0.4" />
+
+  <!-- Graduation Cap & Mentor Symbol -->
+  <g filter="url(#shadow)">
+    <!-- Cap Mortarboard top -->
+    <path d="M256 120 L416 195 L256 270 L96 195 Z" fill="#ffffff" />
+    <!-- Cap under-ribbon -->
+    <path d="M160 225 L160 300 C160 340 352 340 352 300 L352 225 L256 270 Z" fill="#e0e7ff" />
+    <!-- Tassel button -->
+    <circle cx="256" cy="195" r="10" fill="url(#gold)" />
+    <!-- Tassel cord & drop -->
+    <path d="M256 195 Q380 200 395 270" fill="none" stroke="url(#gold)" stroke-width="6" stroke-linecap="round" />
+    <polygon points="385,270 405,270 395,305" fill="url(#gold)" />
+
+    <!-- Mentorship Shield & Laurel Nodes at bottom -->
+    <g transform="translate(196, 335)">
+      <!-- Shield -->
+      <path d="M60 0 C95 0 120 15 120 40 C120 85 60 125 60 125 C60 125 0 85 0 40 C0 15 25 0 60 0 Z" fill="#6366f1" opacity="0.9" />
+      <path d="M60 12 C88 12 108 24 108 44 C108 78 60 110 60 110 C60 110 12 78 12 44 C12 24 32 12 60 12 Z" fill="#4338ca" />
+      <!-- Star in shield -->
+      <polygon points="60,32 66,48 83,48 69,59 74,75 60,65 46,75 51,59 37,48 54,48" fill="url(#gold)" />
+    </g>
+  </g>
+</svg>

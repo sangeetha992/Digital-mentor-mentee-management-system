@@ -1,0 +1,6 @@
+{
+  "name": "Digital Mentor–Mentee Management System",
+  "description": "Comprehensive web-based college system managing mentors, mentees, attendance, IA marks, mentoring sessions, and digital student portfolios.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
