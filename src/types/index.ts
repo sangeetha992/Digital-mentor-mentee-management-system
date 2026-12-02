@@ -1,25 +1,37 @@
-export type UserRole = 'MAIN_ADMIN' | 'DEPT_ADMIN' | 'FACULTY_MENTOR' | 'STUDENT';
+export type UserRole = 'FACULTY_MENTOR' | 'STUDENT';
 
 export type RiskLevel = 'GREEN' | 'YELLOW' | 'RED';
 export type TrendStatus = 'Improving' | 'Stable' | 'Declining';
 
+export interface Institution {
+  id: string;
+  name: string;
+  slug: string;
+  createdAt?: string;
+}
+
 export interface User {
   id: string;
-  loginId: string; // USN for students, username for staff
+  loginId: string; // USN for students, username for faculty
   name: string;
   email: string;
   role: UserRole;
+  institutionId?: string;
+  institutionName?: string;
   departmentId?: string;
+  departmentName?: string;
   branchId?: string;
+  designation?: string;
   phone?: string;
   avatar?: string;
   active: boolean;
-  passwordHash?: string;
+  isDemo?: boolean;
   createdAt: string;
 }
 
 export interface Department {
   id: string;
+  institutionId?: string;
   code: string; // e.g. "ISE", "CSE", "ECE"
   name: string; // e.g. "Information Science & Engineering"
   active: boolean;
@@ -57,6 +69,7 @@ export interface Section {
 
 export interface Subject {
   id: string;
+  institutionId?: string;
   code: string; // e.g. "21CS51", "21IS52"
   name: string;
   credits: number;
@@ -68,11 +81,14 @@ export interface Subject {
 export interface Mentor {
   id: string;
   userId: string;
+  institutionId?: string;
+  institutionName?: string;
   name: string;
   loginId: string;
   email: string;
   phone: string;
   departmentId: string;
+  departmentName?: string;
   designation: string;
   maxMentees: number;
   active: boolean;
@@ -89,11 +105,14 @@ export interface Mentor {
 export interface Student {
   id: string;
   userId: string;
-  usn: string; // Unique Student Number, e.g. "3VC23IS119"
+  institutionId?: string;
+  institutionName?: string;
+  usn: string; // Student Roll Number / USN
   name: string;
   email: string;
   phone: string;
   departmentId: string;
+  departmentName?: string;
   branchId: string;
   batchId: string;
   sectionId: string;
@@ -107,6 +126,7 @@ export interface Student {
 
 export interface AttendanceEntry {
   id: string;
+  institutionId?: string;
   studentId: string;
   subjectId: string;
   subjectCode?: string;
@@ -133,6 +153,7 @@ export interface SubjectAttendanceSummary {
 
 export interface IAMarksRecord {
   id: string;
+  institutionId?: string;
   studentId: string;
   subjectId: string;
   semester: number;
@@ -148,6 +169,7 @@ export interface IAMarksRecord {
 
 export interface SemesterMarksRecord {
   id: string;
+  institutionId?: string;
   studentId: string;
   semester: number;
   subjectId: string;
@@ -187,20 +209,21 @@ export type ActivityType = 'Technical' | 'Non-Technical';
 
 export interface ExtraActivity {
   id: string;
+  institutionId?: string;
   studentId: string;
   category: ExtraActivityCategory;
-  activityType?: ActivityType; // Technical or Non-Technical
-  eventDate?: string; // Date of event
-  dateOfParticipation?: string; // Date of participation
-  eventCompetitionName?: string; // Event or Competition Name
+  activityType?: ActivityType;
+  eventDate?: string;
+  dateOfParticipation?: string;
+  eventCompetitionName?: string;
   title: string;
   organization: string;
   issueDate: string;
   description: string;
-  proofUrl: string; // URL or base64 preview
+  proofUrl: string;
   proofFileName: string;
   proofType: 'pdf' | 'image';
-  status: 'Pending' | 'Approved' | 'Rejected'; // 'Approved' is displayed as Verified in UI
+  status: 'Pending' | 'Approved' | 'Rejected';
   mentorRemarks?: string;
   verifiedByMentorId?: string;
   submittedAt: string;
@@ -209,8 +232,9 @@ export interface ExtraActivity {
 
 export interface CommunicationMessage {
   id: string;
+  institutionId?: string;
   mentorId: string;
-  studentId?: string; // If set, private 1-on-1 message; if empty/undefined, public broadcast to all mentees
+  studentId?: string;
   senderId: string;
   senderName: string;
   senderRole: 'FACULTY_MENTOR' | 'STUDENT';
@@ -221,6 +245,7 @@ export interface CommunicationMessage {
 
 export interface MentoringSession {
   id: string;
+  institutionId?: string;
   studentId: string;
   mentorId: string;
   date: string;
@@ -236,6 +261,7 @@ export type ActionPlanStatus = 'Pending' | 'In Progress' | 'Completed' | 'Closed
 
 export interface ActionPlan {
   id: string;
+  institutionId?: string;
   studentId: string;
   mentorId: string;
   problem: string;
@@ -249,10 +275,12 @@ export interface ActionPlan {
 
 export interface AuditLog {
   id: string;
+  institutionId?: string;
+  institutionName?: string;
   userId: string;
   userName: string;
   userRole: UserRole;
-  action: string; // e.g. "CREATE", "UPDATE", "DELETE", "APPROVE", "REJECT", "IMPORT_EXCEL", "MARK_ATTENDANCE"
+  action: string;
   module: 'Departments' | 'Mentors' | 'Students' | 'Attendance' | 'IA Marks' | 'Semester Marks' | 'Extra Activities' | 'Mentoring' | 'Action Plans' | 'Auth';
   recordId: string;
   recordName: string;
@@ -265,7 +293,8 @@ export interface AuditLog {
 
 export interface NotificationItem {
   id: string;
-  targetUserId?: string; // empty means role-wide
+  institutionId?: string;
+  targetUserId?: string;
   targetRole?: UserRole;
   departmentId?: string;
   title: string;
@@ -278,10 +307,10 @@ export interface NotificationItem {
 
 export interface RiskAnalysis {
   studentId: string;
-  riskLevel: RiskLevel; // GREEN | YELLOW | RED
+  riskLevel: RiskLevel;
   attendancePercentage: number;
   iaAverage: number;
-  trend: TrendStatus; // Improving | Stable | Declining
+  trend: TrendStatus;
   reasons: string[];
   recommendations: string[];
 }
@@ -369,6 +398,5 @@ export const SPECIFIED_LOGIN_DEPARTMENTS: LoginDepartmentOption[] = [
   { code: 'eee', name: 'Electrical & Electronics Engineering (EEE)' },
   { code: 'ds', name: 'Data Science (DS)' },
   { code: 'aiml', name: 'Artificial Intelligence & Machine Learning (AIML)' },
+  { code: 'me', name: 'Mechanical Engineering (ME)' },
 ];
-
-

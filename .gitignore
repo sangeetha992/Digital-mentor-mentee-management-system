@@ -8,3 +8,7 @@ coverage/
 !.env.example
 data/college_database.json
 dev-dist/
+
+# Private database files
+data/demo_database.json
+data/*.backup.json

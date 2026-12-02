@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
-import { verifyToken } from './auth';
-import type { AuthTokenPayload } from './auth';
-import { getDb, saveDb } from './db';
+import { verifyToken } from './auth.ts';
+import type { AuthTokenPayload, AllowedUserRole } from './auth.ts';
+import { getDb, saveDb } from './db.ts';
 
 // Extend Express Request type
 export interface AuthenticatedRequest extends Request {
@@ -9,7 +9,8 @@ export interface AuthenticatedRequest extends Request {
 }
 
 /**
- * Middleware: Verify Bearer authentication token
+ * Middleware: Verify Bearer authentication token, 2-role restriction, active status,
+ * and institution binding in the matching DB (live or demo).
  */
 export function authenticate(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
@@ -23,6 +24,54 @@ export function authenticate(req: AuthenticatedRequest, res: Response, next: Nex
     return res.status(401).json({ error: 'Invalid or expired session. Please log in again.' });
   }
 
+  if (payload.role !== 'FACULTY_MENTOR' && payload.role !== 'STUDENT') {
+    return res.status(403).json({ error: 'Forbidden: Unsupported user role.' });
+  }
+
+  const db = getDb(Boolean(payload.isDemo));
+  const dbUser = db.users.find((u) => u.id === payload.userId);
+  if (!dbUser || !dbUser.active) {
+    return res.status(403).json({
+      code: 'ACCOUNT_DEACTIVATED',
+      error: 'Your account access has been revoked or deactivated.',
+    });
+  }
+
+  if (dbUser.role !== 'FACULTY_MENTOR' && dbUser.role !== 'STUDENT') {
+    return res.status(403).json({ error: 'Forbidden: Account role is no longer active.' });
+  }
+
+  if (!payload.institutionId || dbUser.institutionId !== payload.institutionId) {
+    return res.status(403).json({
+      code: 'INSTITUTION_MISMATCH',
+      error: 'Session institution mismatch. Please sign in again.',
+    });
+  }
+
+  if (payload.role === 'FACULTY_MENTOR') {
+    const mentor = db.mentors.find(
+      (m) => m.userId === payload.userId && m.institutionId === payload.institutionId
+    );
+    if (!mentor || !mentor.active) {
+      return res.status(403).json({
+        code: 'ACCOUNT_DEACTIVATED',
+        error: 'Your faculty mentor access has been deactivated or revoked.',
+      });
+    }
+  }
+
+  if (payload.role === 'STUDENT') {
+    const student = db.students.find(
+      (s) => s.userId === payload.userId && s.institutionId === payload.institutionId
+    );
+    if (student && !student.active) {
+      return res.status(403).json({
+        code: 'ACCOUNT_DEACTIVATED',
+        error: 'Your student account has been deactivated.',
+      });
+    }
+  }
+
   req.user = payload;
   next();
 }
@@ -30,7 +79,7 @@ export function authenticate(req: AuthenticatedRequest, res: Response, next: Nex
 /**
  * Middleware: Require specific user role(s)
  */
-export function requireRole(allowedRoles: string[]) {
+export function requireRole(allowedRoles: AllowedUserRole[]) {
   return (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required.' });
@@ -47,20 +96,24 @@ export function requireRole(allowedRoles: string[]) {
 }
 
 /**
- * Middleware: Strict Read-Only protection for Student accounts (Requirement 1.C & 2)
- * Blocks any HTTP write method (POST, PUT, PATCH, DELETE) attempted by a student
+ * Middleware: Strict Read-Only protection for Student accounts.
+ * Blocks academic/system writes even if a student crafts direct HTTP requests.
  */
 export function enforceStudentReadOnly(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   if (req.user && req.user.role === 'STUDENT') {
-    // Specific self-service operation: Students are authorized to select/assign their own Faculty Mentor
-    const isMentorSelection = req.path === '/student/select-mentor' || req.originalUrl?.includes('/api/student/select-mentor');
-    if (isMentorSelection && req.method === 'POST') {
-      return next();
-    }
+    const reqPath = req.path || '';
+    const fullUrl = req.originalUrl || '';
 
-    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    const isAllowedSelfService =
+      req.method === 'POST' &&
+      (reqPath === '/activities' ||
+        fullUrl.endsWith('/api/activities') ||
+        reqPath === '/communication' ||
+        fullUrl.endsWith('/api/communication'));
+
+    if (!isAllowedSelfService && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
       return res.status(403).json({
-        error: 'Forbidden: Student accounts have strictly read-only access. Write operations are blocked at the backend and database level.',
+        error: 'Forbidden: Student accounts have strictly read-only access to academic records. Modifications are blocked.',
       });
     }
   }
@@ -68,31 +121,44 @@ export function enforceStudentReadOnly(req: AuthenticatedRequest, res: Response,
 }
 
 /**
- * Check if a Mentor is authorized to view or edit a specific student (Requirement 1.B)
+ * Check if a Mentor is authorized to view or edit a specific student.
+ * Enforces BOTH same institution AND direct mentorship / assigned class ownership.
  */
-export function isMentorAuthorizedForStudent(mentorUserId: string, studentId: string): boolean {
-  const db = getDb();
-  const mentor = db.mentors.find((m) => m.userId === mentorUserId);
+export function isMentorAuthorizedForStudent(
+  mentorUserId: string,
+  studentId: string,
+  institutionId: string,
+  isDemo = false
+): boolean {
+  if (!mentorUserId || !studentId || !institutionId) return false;
+
+  const db = getDb(isDemo);
+  const mentor = db.mentors.find(
+    (m) => m.userId === mentorUserId && m.institutionId === institutionId && m.active
+  );
   if (!mentor) return false;
 
-  const student = db.students.find((s) => s.id === studentId);
+  const student = db.students.find(
+    (s) => s.id === studentId && s.institutionId === institutionId
+  );
   if (!student) return false;
 
-  // Direct mentor assignment
   if (student.mentorId === mentor.id) {
     return true;
   }
 
-  // Mentor assigned to the student's class / section
   const hasClassAssignment = mentor.assignedClasses.some(
-    (c) => c.batchId === student.batchId && c.sectionId === student.sectionId && c.semester === student.semester
+    (c) =>
+      c.batchId === student.batchId &&
+      c.sectionId === student.sectionId &&
+      c.semester === student.semester
   );
 
   return hasClassAssignment;
 }
 
 /**
- * Helper to record an immutable backend audit log
+ * Helper to record an immutable backend audit log in the appropriate DB (live or demo)
  */
 export function recordBackendAuditLog(
   user: AuthTokenPayload,
@@ -102,10 +168,13 @@ export function recordBackendAuditLog(
   recordName: string,
   details: string
 ) {
-  const db = getDb();
+  const isDemo = Boolean(user.isDemo);
+  const db = getDb(isDemo);
   const dbUser = db.users.find((u) => u.id === user.userId);
   const newLog = {
     id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+    institutionId: user.institutionId,
+    institutionName: user.institutionName || dbUser?.institutionName,
     userId: user.userId,
     userName: dbUser?.name || user.loginId,
     userRole: user.role,
@@ -119,5 +188,5 @@ export function recordBackendAuditLog(
   };
 
   db.auditLogs.unshift(newLog);
-  saveDb(db);
+  saveDb(db, isDemo);
 }
